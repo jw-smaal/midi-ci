@@ -10,3 +10,6 @@ twister-out*/
 .DS_Store
 .vscode/
 .idea/
+
+# Local hardware interrogation notes
+*.findings

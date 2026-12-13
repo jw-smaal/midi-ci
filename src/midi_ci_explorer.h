@@ -8,9 +8,19 @@
  * @brief MIDI-CI Property Exchange explorer engine over Zephyr MIDI UMP transport.
  *
  * Bridges the Zephyr MIDI UART driver (``<zephyr/drivers/midi.h>``) with the
- * ``sauloverissimo/midi2`` UMP SysEx7 reassembler and MIDI-CI dispatcher.
- * Provides thread-safe, synchronous Discovery and Property Exchange operations
- * suitable for invocation from the Zephyr Shell thread.
+ * ``sauloverissimo/midi2`` UMP SysEx7 reassembler and MIDI-CI dispatcher:
+ *
+ * @code
+ *   TX: shell thread -> midi2_ci_build_*() -> midi2_proc_send_sysex7()
+ *       -> midi_send() [zephyr-midi] -> 31,250 baud DIN5 MIDI OUT
+ *
+ *   RX: 31,250 baud DIN5 MIDI IN -> midi_uart ISR/RX thread
+ *       -> midi2_proc_feed() -> midi2_ci_dispatch_feed()
+ *       -> k_sem wake-up to shell thread (or async notification log)
+ * @endcode
+ *
+ * All state and reassembly buffers are encapsulated in ``struct
+ * midi_ci_explorer`` with no dynamic allocation on the MIDI RX or TX paths.
  *
  * @author Jan-Willem Smaal <usenet@gispen.org>
  * @date 2026-12-13

@@ -7,9 +7,18 @@
  * @file midi_ci_shell.c
  * @brief Interactive Zephyr Shell commands for MIDI-CI Property Exchange.
  *
- * Registers the ``midi_ci`` command tree (``discover``, ``pe_cap``, ``get``,
- * ``set``, ``status``) and provides a zero-allocation streaming JSON
- * pretty-printer for Property Exchange responses.
+ * Presents the synchronous ``midi_ci`` CLI over the MCU-Link serial backend
+ * (``flexcomm4_lpuart4``). Each command delegates transport and protocol
+ * handling to ``midi_ci_explorer`` and formats returned Property Exchange JSON
+ * payloads with a zero-allocation streaming pretty-printer.
+ *
+ * Registered subcommands:
+ *  - ``discover [v1|v2]``: Broadcast Discovery and store peer MUID/limits.
+ *  - ``pe_cap``: Query Property Exchange simultaneous request capacity.
+ *  - ``get <resource> [extra_json]``: Multi-chunk PE Get with pretty JSON.
+ *  - ``set <resource> <json_body>``: Chunked PE Set with status header reply.
+ *  - ``subscribe`` / ``unsubscribe``: Manage live PE subscriptions.
+ *  - ``debug <on|off>`` and ``status``: Wire-level diagnostics and counters.
  *
  * @author Jan-Willem Smaal <usenet@gispen.org>
  * @date 2026-12-13

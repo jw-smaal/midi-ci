@@ -7,9 +7,19 @@
  * @file main.c
  * @brief Entry point for the MIDI-CI Property Exchange Explorer application.
  *
- * Initializes the MIDI UART device (``midi0``), starts the MIDI-CI Explorer
- * engine with a random 28-bit MUID, and binds it to the ``midi_ci`` Zephyr
- * Shell command group.
+ * System architecture overview:
+ *  - Transport layer (zephyr-midi): ``midi0`` binds to Flexcomm2 LPUART2
+ *    (Arduino D0/D1, 31,250 baud) while Flexcomm4 LPUART4 remains dedicated
+ *    to the MCU-Link console and Zephyr Shell. The driver's internal RX
+ *    thread converts incoming MIDI 1.0 bytes into ``struct midi_ump`` packets.
+ *  - Protocol layer (sauloverissimo/midi2): ``midi_ci_explorer`` bridges UMP
+ *    SysEx7 packets between ``midi0``, ``midi2_proc`` (fragmentation and
+ *    reassembly), and ``midi2_ci_dispatch`` (typed MIDI-CI callbacks).
+ *  - Control layer (Zephyr Shell): ``midi_ci_shell`` exposes synchronous CLI
+ *    commands decoupled from the MIDI RX thread via ``k_mutex`` and ``k_sem``.
+ *
+ * After initialisation, ``main()`` returns; all ongoing work is driven by the
+ * ``midi_uart`` RX thread and the Zephyr Shell thread.
  *
  * @author Jan-Willem Smaal <usenet@gispen.org>
  * @date 2026-12-13
@@ -25,6 +35,12 @@
 
 LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
 
+/**
+ * @brief Statically allocated explorer instance.
+ *
+ * Holds the bounded SysEx7, Property Exchange, and notification buffers in
+ * BSS rather than on the ``main`` thread stack.
+ */
 static struct midi_ci_explorer explorer;
 
 int main(void)

@@ -7,9 +7,25 @@
  * @file midi_ci_explorer.c
  * @brief MIDI-CI Property Exchange explorer implementation over Zephyr MIDI UART.
  *
- * Implements the UMP transport bridge between ``<zephyr/drivers/midi.h>`` and
- * ``sauloverissimo/midi2`` (``midi2_proc`` + ``midi2_ci_dispatch``), with
- * synchronous Discovery and Property Exchange request/response handling.
+ * Architecture and concurrency model:
+ *  - **UMP Transport Bridge (TX)**: Outgoing MIDI-CI payloads are built into
+ *    ``ctx->sysex_tx_buf`` without F0/F7 delimiters, fragmented into 6-byte
+ *    ``UMP_MT_DATA_64`` (SysEx7) packets by ``midi2_proc_send_sysex7()``, and
+ *    submitted to ``midi_send()`` with bounded ``-ENOBUFS`` backoff for the
+ *    31,250 baud link.
+ *  - **UMP Transport Bridge (RX)**: ``midi_uart_rx_cb()`` runs in the
+ *    ``midi_uart`` RX thread (never ISR context), feeding incoming UMP words
+ *    into ``midi2_proc_feed()``. Complete SysEx7 frames are passed to
+ *    ``midi2_ci_dispatch_feed()`` for typed MIDI-CI parsing.
+ *  - **Thread Synchronisation**: Shared transaction state is protected by
+ *    ``ctx->lock`` (``k_mutex``). The shell thread arms ``ctx->wait_type`` and
+ *    ``ctx->pending_req_id``, releases the mutex, transmits the request, and
+ *    blocks on ``ctx->resp_sem`` (``k_sem``) with a timeout. RX callbacks
+ *    collect multi-chunk replies into ``ctx->pe_body_buf`` (8192 bytes) and
+ *    give ``ctx->resp_sem`` once the final chunk or a NAK arrives.
+ *  - **Asynchronous Notifications**: Incoming subscription pushes (0x38 /
+ *    0x3F) use dedicated ``notify_*`` buffers so they cannot overwrite an
+ *    active synchronous Get/Set transaction.
  *
  * @author Jan-Willem Smaal <usenet@gispen.org>
  * @date 2026-12-13
@@ -117,6 +133,12 @@ static uint32_t midi_ci_ump_write_cb(const uint32_t *words, uint32_t count,
 		return 0U;
 	}
 
+	/*
+	 * Pack the 32-bit UMP words produced by midi2_proc into Zephyr's
+	 * struct midi_ump container and transmit atomically. At 31,250 baud a
+	 * multi-packet SysEx burst can temporarily fill the UART TX ring
+	 * buffer, so retry briefly on -ENOBUFS rather than dropping packets.
+	 */
 	memset(&ump, 0, sizeof(ump));
 	for (i = 0U; i < count; i++) {
 		ump.data[i] = words[i];
@@ -673,6 +695,12 @@ static void midi_uart_rx_cb(const struct device *dev, const struct midi_ump ump,
 	debug_on = ctx->debug_enabled;
 	k_mutex_unlock(&ctx->lock);
 
+	/*
+	 * Convert the Zephyr UMP packet length from the message type nibble
+	 * and pass raw words directly into midi2_proc_feed(). Interleaved
+	 * System Real-Time packets (e.g. 0xF8 Timing Clock) are ignored by
+	 * SysEx7 reassembly without disrupting an in-progress SysEx frame.
+	 */
 	word_count = (uint8_t)UMP_NUM_WORDS(ump);
 	if (debug_on && UMP_MT(ump) != UMP_MT_DATA_64) {
 		LOG_INF("RX UMP MT=0x%X w0=0x%08X", UMP_MT(ump), ump.data[0]);
@@ -828,6 +856,11 @@ int midi_ci_explorer_init(struct midi_ci_explorer *ctx,
 	k_mutex_init(&ctx->lock);
 	k_sem_init(&ctx->resp_sem, 0U, 1U);
 
+	/*
+	 * Initialise the UMP processor with our static SysEx7 reassembly
+	 * buffer (SysEx8 is unused over 5-pin DIN MIDI 1.0) and wire the
+	 * typed MIDI-CI callbacks before registering with midi_set_ops().
+	 */
 	midi2_proc_init(&ctx->proc, ctx->sysex_rx_buf,
 			(uint16_t)sizeof(ctx->sysex_rx_buf), NULL, 0U);
 	ctx->proc.on_sysex7 = on_sysex7_reassembled;

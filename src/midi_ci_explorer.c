@@ -1407,3 +1407,37 @@ int midi_ci_explorer_get_traffic_stats(struct midi_ci_explorer *ctx,
 
 	return 0;
 }
+
+int midi_ci_explorer_reset_muid(struct midi_ci_explorer *ctx)
+{
+	uint8_t inv_buf[MIDI_CI_DISCOVERY_REPLY_BUF_LEN];
+	uint16_t inv_len;
+	uint32_t old_muid;
+	uint32_t new_muid;
+	uint8_t ver = MIDI2_CI_VERSION_1;
+
+	if (ctx == NULL) {
+		return -EINVAL;
+	}
+
+	k_mutex_lock(&ctx->lock, K_FOREVER);
+	old_muid = ctx->local_muid;
+	if (ctx->peer.valid) {
+		ver = negotiated_ci_version(&ctx->peer);
+	}
+	do {
+		new_muid = generate_random_muid();
+	} while (new_muid == old_muid);
+
+	ctx->local_muid = new_muid;
+	ctx->next_request_id = 0U;
+	memset(&ctx->peer, 0, sizeof(ctx->peer));
+	k_mutex_unlock(&ctx->lock);
+
+	inv_len = midi2_ci_build_invalidate_muid(inv_buf, ver, old_muid,
+						 old_muid);
+	(void)midi_ci_send_sysex(ctx, inv_buf, inv_len);
+
+	LOG_INF("Rotated local MUID 0x%07X -> 0x%07X", old_muid, new_muid);
+	return 0;
+}

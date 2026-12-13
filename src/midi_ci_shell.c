@@ -41,6 +41,9 @@
 /** @brief Maximum indentation depth clamped to prevent runaway whitespace. */
 #define JSON_MAX_INDENT_DEPTH	16U
 
+/** @brief Settle delay after Invalidate MUID before broadcasting Discovery. */
+#define MIDI_CI_MUID_SETTLE_MS	50U
+
 /** @brief Bound explorer instance for Zephyr static shell command handlers. */
 static struct midi_ci_explorer *shell_explorer;
 
@@ -223,6 +226,12 @@ static int cmd_discover(const struct shell *sh, size_t argc, char **argv)
 			shell_error(sh, "Usage: midi_ci discover [v1|v2]");
 			return -EINVAL;
 		}
+	}
+
+	if (midi_ci_explorer_get_peer(shell_explorer, &peer) == 0 &&
+	    peer.valid) {
+		(void)midi_ci_explorer_reset_muid(shell_explorer);
+		k_sleep(K_MSEC(MIDI_CI_MUID_SETTLE_MS));
 	}
 
 	shell_print(sh, "Broadcasting MIDI-CI v1.%u Discovery (local MUID 0x%07X)...",

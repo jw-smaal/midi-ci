@@ -443,6 +443,18 @@ int midi_ci_explorer_set_debug(struct midi_ci_explorer *ctx, bool enabled);
 int midi_ci_explorer_get_traffic_stats(struct midi_ci_explorer *ctx,
 				       struct midi_ci_traffic_stats *out_stats);
 
+/**
+ * @brief Invalidate the current local MUID and generate a fresh random MUID.
+ *
+ * Broadcasts MIDI-CI Invalidate MUID (0x7E) for the previous MUID so any
+ * connected peer releases active subscriptions, then selects a new 28-bit
+ * MUID and clears cached peer state.
+ *
+ * @param ctx Initialized explorer instance.
+ * @return 0 on success, or ``-EINVAL`` if @p ctx is NULL.
+ */
+int midi_ci_explorer_reset_muid(struct midi_ci_explorer *ctx);
+
 #ifdef __cplusplus
 }
 #endif

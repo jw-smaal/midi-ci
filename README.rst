@@ -202,3 +202,14 @@ Author and Credits
 * **midi2 library**: Saulo Verissimo (``https://github.com/sauloverissimo/midi2``),
   which implements the UMP SysEx7 processing, MIDI-CI message framing, and
   typed MIDI-CI dispatch used by this application.
+
+Licence
+*******
+
+This application is licensed under the Apache License 2.0 (see ``LICENSE``).
+External modules fetched via ``west.yml`` retain their own licences:
+
+* **midi2** (Saulo Verissimo): MIT Licence.
+* **Zephyr RTOS**: Apache License 2.0 (and third-party component licences
+  as documented in the Zephyr tree).
+* **zephyr-midi**: Apache License 2.0.
